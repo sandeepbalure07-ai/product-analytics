@@ -1,4 +1,5 @@
 # CraveCart — Food Delivery Product Analytics Dashboard
+**Live demo:** https://sandeepbalure07-ai.github.io/product-analytics/
 
 > **Simulated Data Disclosure:** All data in this project is **100% synthetic/simulated**, generated deterministically in the browser using a fixed random seed (`Mulberry32`, `SEED = 42`) across **5,000 users** and **6 months of events** (`2026-01-01` through `2026-06-30`). Every number reported below comes directly from the actual SQLite queries executed by `sql.js` in `index.html`.
 
