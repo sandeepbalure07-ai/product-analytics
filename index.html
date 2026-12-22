@@ -1,0 +1,2269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CraveCart — Food Delivery Product Analytics Dashboard (Simulated Data)</title>
+  <!-- Required CDNJS Libraries Only: sql.js (SQLite in WebAssembly) & Chart.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --bg-elev: #121931;
+      --bg-card: #161f3b;
+      --bg-code: #0d1326;
+      --border: #26335d;
+      --border-soft: rgba(148, 163, 184, 0.16);
+      --text: #eef2ff;
+      --text-muted: #9aa7c7;
+      --accent: #f97316;
+      --accent-soft: rgba(249, 115, 22, 0.16);
+      --blue: #38bdf8;
+      --indigo: #818cf8;
+      --emerald: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --rose: #fb7185;
+      --purple: #c084fc;
+      --shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at 15% 0%, #192347 0%, var(--bg) 52%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .sim-banner {
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.2), rgba(249, 115, 22, 0.22), rgba(56, 189, 248, 0.16));
+      border-bottom: 1px solid rgba(245, 158, 11, 0.4);
+      padding: 9px 20px;
+      text-align: center;
+      font-size: 0.84rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #fde68a;
+    }
+
+    .sim-banner strong {
+      background: rgba(245, 158, 11, 0.25);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      color: #fef3c7;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-right: 8px;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+    }
+
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 26px 22px 64px;
+    }
+
+    header.hero {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 18px;
+      margin-bottom: 22px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .logo-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #f97316, #fb7185);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1.2rem;
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(249, 115, 22, 0.35);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.65rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+    }
+
+    .badge-sim {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: var(--amber-soft);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+
+    .subtitle {
+      margin: 6px 0 0;
+      color: var(--text-muted);
+      font-size: 0.93rem;
+      max-width: 780px;
+    }
+
+    .engine-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+    }
+
+    .dot.ready {
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+    }
+
+    .dot.error {
+      background: var(--rose);
+      box-shadow: 0 0 8px var(--rose);
+    }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 14px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 15px 18px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    .filter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 170px;
+      flex: 1;
+    }
+
+    .filter-group label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-weight: 650;
+    }
+
+    select, button, textarea {
+      font-family: inherit;
+    }
+
+    select {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      outline: none;
+      cursor: pointer;
+    }
+
+    select:focus {
+      border-color: var(--blue);
+    }
+
+    .btn {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 15px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--blue);
+      background: #1d284b;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      border-color: #fb923c;
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #fb923c, #f97316);
+      border-color: #fdba74;
+    }
+
+    .filter-note {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-left: auto;
+      align-self: center;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 15px;
+      margin-bottom: 26px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--blue));
+    }
+
+    .kpi-label {
+      font-size: 0.77rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 650;
+    }
+
+    .kpi-value {
+      font-size: 1.72rem;
+      font-weight: 780;
+      margin: 5px 0 3px;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-sub {
+      font-size: 0.81rem;
+      color: var(--text-muted);
+    }
+
+    /* Section Cards */
+    .section-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .card-title-group h2 {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 720;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .step-num {
+      display: inline-grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--accent-soft);
+      color: #fb923c;
+      border: 1px solid rgba(249, 115, 22, 0.4);
+      font-size: 0.82rem;
+      font-weight: 750;
+    }
+
+    .card-title-group p {
+      margin: 4px 0 0;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+
+    .sim-tag-mini {
+      font-size: 0.73rem;
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .split-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .split-layout > * {
+      min-width: 0;
+    }
+
+    @media (max-width: 1024px) {
+      .split-layout {
+        grid-template-columns: 1fr;
+      }
+      .engine-meta {
+        align-items: flex-start;
+      }
+    }
+
+    .chart-box {
+      position: relative;
+      height: 320px;
+      width: 100%;
+      background: rgba(11, 16, 32, 0.42);
+      border: 1px solid var(--border-soft);
+      border-radius: 11px;
+      padding: 14px;
+    }
+
+    .chart-box.tall {
+      height: 350px;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-soft);
+      border-radius: 11px;
+      background: rgba(11, 16, 32, 0.38);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.81rem;
+    }
+
+    th, td {
+      padding: 8px 9px;
+      text-align: right;
+      border-bottom: 1px solid var(--border-soft);
+      white-space: nowrap;
+    }
+
+    th:first-child, td:first-child {
+      text-align: left;
+    }
+
+    th {
+      background: rgba(18, 25, 49, 0.85);
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .heat-cell {
+      font-weight: 650;
+      text-align: center !important;
+      border-radius: 4px;
+    }
+
+    /* A/B Test Scorecard */
+    .ab-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .ab-stat {
+      background: rgba(11, 16, 32, 0.55);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 11px 14px;
+    }
+
+    .ab-stat.full {
+      grid-column: 1 / -1;
+    }
+
+    .ab-stat .label {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .ab-stat .val {
+      font-size: 1.18rem;
+      font-weight: 750;
+      margin-top: 2px;
+    }
+
+    .ab-verdict {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 15px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+    }
+
+    .ab-verdict.sig {
+      background: var(--emerald-soft);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    .ab-verdict.nosig {
+      background: var(--amber-soft);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+
+    /* SQL Query Display Under Every Chart */
+    .sql-panel {
+      margin-top: 18px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      overflow: hidden;
+    }
+
+    .sql-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 14px;
+      background: rgba(22, 31, 59, 0.75);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem;
+      font-weight: 650;
+      color: #93c5fd;
+      letter-spacing: 0.03em;
+    }
+
+    .copy-btn {
+      background: rgba(56, 189, 248, 0.12);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      background: rgba(56, 189, 248, 0.24);
+    }
+
+    pre.sql-code {
+      margin: 0;
+      padding: 13px 16px;
+      overflow-x: auto;
+      font-family: "Cascadia Code", "JetBrains Mono", Consolas, Monaco, monospace;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: #dbeafe;
+      white-space: pre;
+    }
+
+    /* Custom SQL Explorer */
+    .sql-editor {
+      width: 100%;
+      min-height: 110px;
+      background: var(--bg-code);
+      color: #dbeafe;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+      font-size: 0.83rem;
+      resize: vertical;
+      outline: none;
+    }
+
+    .sql-editor:focus {
+      border-color: var(--blue);
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+
+    .error-box {
+      background: rgba(251, 113, 133, 0.14);
+      border: 1px solid rgba(251, 113, 133, 0.45);
+      color: #fecdd3;
+      padding: 14px 18px;
+      border-radius: 11px;
+      margin-bottom: 20px;
+      display: none;
+    }
+
+    footer {
+      margin-top: 38px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="sim-banner">
+    <strong>Simulated Data</strong>
+    Synthetic food delivery dataset generated deterministically in-browser (Fixed PRNG Seed: <code>42</code> · 5,000 Users · Jan 1 – Jun 30, 2026) and analyzed 100% in SQLite via <code>sql.js</code>.
+  </div>
+
+  <div class="container">
+    <div id="errorBox" class="error-box"></div>
+
+    <header class="hero">
+      <div>
+        <div class="brand-row">
+          <div class="logo-mark">CC</div>
+          <h1>CraveCart Product Analytics Dashboard</h1>
+          <span class="badge-sim">Simulated Data · Seed 42</span>
+        </div>
+        <p class="subtitle">
+          Six-month funnel, retention, engagement stickiness, acquisition channel efficiency, and checkout A/B experiment evaluation powered entirely by client-side SQLite (<code>sql.js</code>) and <code>Chart.js</code>.
+        </p>
+      </div>
+      <div class="engine-meta">
+        <div class="status-pill">
+          <span id="statusDot" class="dot"></span>
+          <span id="statusText">Initializing SQLite WebAssembly…</span>
+        </div>
+        <span id="dbStatsText">Preparing 5,000 users &amp; 6 months of events…</span>
+      </div>
+    </header>
+
+    <!-- Interactive SQL Slice Filter Bar -->
+    <section class="filter-bar" aria-label="SQL Segment Filters">
+      <div class="filter-group">
+        <label for="filterCity">City</label>
+        <select id="filterCity">
+          <option value="ALL">All Cities (5)</option>
+          <option value="New York">New York</option>
+          <option value="Chicago">Chicago</option>
+          <option value="Austin">Austin</option>
+          <option value="Seattle">Seattle</option>
+          <option value="Miami">Miami</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="filterDevice">Device</label>
+        <select id="filterDevice">
+          <option value="ALL">All Devices (3)</option>
+          <option value="iOS">iOS</option>
+          <option value="Android">Android</option>
+          <option value="Web">Web</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="filterChannel">Acquisition Channel</label>
+        <select id="filterChannel">
+          <option value="ALL">All Channels (5)</option>
+          <option value="Organic Search">Organic Search</option>
+          <option value="Paid Social">Paid Social</option>
+          <option value="App Store Ads">App Store Ads</option>
+          <option value="Referral">Referral</option>
+          <option value="Influencer">Influencer</option>
+        </select>
+      </div>
+      <button id="resetFiltersBtn" class="btn" type="button">Reset Filters</button>
+      <div id="queryTimingNote" class="filter-note">Every filter re-executes live SQLite queries.</div>
+    </section>
+
+    <!-- Executive KPI Strip (Queried via SQL) -->
+    <section class="kpi-grid" aria-label="Key Metrics">
+      <div class="kpi-card">
+        <div class="kpi-label">Users in Cohort Slice</div>
+        <div id="kpiUsers" class="kpi-value">—</div>
+        <div id="kpiUsersSub" class="kpi-sub">Loading SQL…</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">End-to-End Buyer Conversion</div>
+        <div id="kpiBuyerConv" class="kpi-value">—</div>
+        <div id="kpiBuyerConvSub" class="kpi-sub">Users placing &ge;1 order</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Orders &amp; GMV</div>
+        <div id="kpiOrders" class="kpi-value">—</div>
+        <div id="kpiOrdersSub" class="kpi-sub">Simulated gross order value</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Steady-State DAU / MAU</div>
+        <div id="kpiStickiness" class="kpi-value">—</div>
+        <div id="kpiStickinessSub" class="kpi-sub">Rolling 30-day stickiness (Feb–Jun)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Checkout A/B Test Lift</div>
+        <div id="kpiAbLift" class="kpi-value">—</div>
+        <div id="kpiAbLiftSub" class="kpi-sub">Two-proportion z-test</div>
+      </div>
+    </section>
+
+    <main class="section-stack">
+      <!-- 1. CONVERSION FUNNEL -->
+      <section class="card" id="section-funnel">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2><span class="step-num">1</span> User Conversion Funnel</h2>
+            <p>Progression of unique users across <code>app_open &rarr; view_restaurant &rarr; add_to_cart &rarr; order_placed</code> over Jan–Jun 2026.</p>
+          </div>
+          <span class="sim-tag-mini">Simulated Data · SQLite</span>
+        </div>
+        <div class="split-layout">
+          <div class="chart-box">
+            <canvas id="funnelChart"></canvas>
+          </div>
+          <div class="table-wrap">
+            <table id="funnelTable">
+              <thead>
+                <tr>
+                  <th>Funnel Stage</th>
+                  <th>Unique Users</th>
+                  <th>% of Top</th>
+                  <th>Step Conv.</th>
+                  <th>Step Drop-off</th>
+                  <th>Total Events</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="sql-panel">
+          <div class="sql-header">
+            <span>SQL QUERY · Conversion Funnel (Executed in SQLite)</span>
+            <button class="copy-btn" data-target="sqlFunnel">Copy SQL</button>
+          </div>
+          <pre id="sqlFunnel" class="sql-code"></pre>
+        </div>
+      </section>
+
+      <!-- 2. MONTHLY COHORT RETENTION -->
+      <section class="card" id="section-retention">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2><span class="step-num">2</span> Monthly Cohort Retention</h2>
+            <p>Percentage of each monthly signup cohort returning for at least one active app event in Months M0 through M5.</p>
+          </div>
+          <span class="sim-tag-mini">Simulated Data · SQLite</span>
+        </div>
+        <div class="split-layout">
+          <div class="chart-box tall">
+            <canvas id="retentionChart"></canvas>
+          </div>
+          <div class="table-wrap">
+            <table id="retentionTable">
+              <thead>
+                <tr>
+                  <th>Cohort</th>
+                  <th>Users</th>
+                  <th>M0</th>
+                  <th>M+1</th>
+                  <th>M+2</th>
+                  <th>M+3</th>
+                  <th>M+4</th>
+                  <th>M+5</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="sql-panel">
+          <div class="sql-header">
+            <span>SQL QUERY · Monthly Cohort Retention Matrix (Executed in SQLite)</span>
+            <button class="copy-btn" data-target="sqlRetention">Copy SQL</button>
+          </div>
+          <pre id="sqlRetention" class="sql-code"></pre>
+        </div>
+      </section>
+
+      <!-- 3. DAU / MAU STICKINESS -->
+      <section class="card" id="section-daumau">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2><span class="step-num">3</span> DAU, Rolling 30-Day MAU &amp; Stickiness (DAU/MAU)</h2>
+            <p>Daily active users vs. trailing 30-day active user base across 181 days (note: Jan 1–29 reflects initial 30-day MAU ramp-up).</p>
+          </div>
+          <span class="sim-tag-mini">Simulated Data · SQLite</span>
+        </div>
+        <div class="split-layout">
+          <div class="chart-box tall">
+            <canvas id="dauMauChart"></canvas>
+          </div>
+          <div class="table-wrap">
+            <table id="monthlyStickinessTable">
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th>Avg DAU</th>
+                  <th>Peak DAU</th>
+                  <th>Calendar MAU</th>
+                  <th>Calendar DAU/MAU</th>
+                  <th>Avg Rolling 30d DAU/MAU</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="sql-panel">
+          <div class="sql-header">
+            <span>SQL QUERY · Daily DAU, Rolling 30-Day MAU &amp; Stickiness Ratio (Executed in SQLite)</span>
+            <button class="copy-btn" data-target="sqlDauMau">Copy SQL</button>
+          </div>
+          <pre id="sqlDauMau" class="sql-code"></pre>
+        </div>
+      </section>
+
+      <!-- 4. ACQUISITION CHANNEL COMPARISON -->
+      <section class="card" id="section-channels">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2><span class="step-num">4</span> Acquisition Channel Comparison</h2>
+            <p>Comparing user volume, buyer conversion rate, repeat buyer rate (&ge;2 orders), order frequency, and simulated ARPU across acquisition sources.</p>
+          </div>
+          <span class="sim-tag-mini">Simulated Data · SQLite</span>
+        </div>
+        <div class="split-layout">
+          <div class="chart-box tall">
+            <canvas id="channelChart"></canvas>
+          </div>
+          <div class="table-wrap">
+            <table id="channelTable">
+              <thead>
+                <tr>
+                  <th>Channel</th>
+                  <th>Users</th>
+                  <th>Buyer Conv.</th>
+                  <th>Repeat Buyers</th>
+                  <th>Orders / User</th>
+                  <th>Avg Order</th>
+                  <th>ARPU</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="sql-panel">
+          <div class="sql-header">
+            <span>SQL QUERY · Acquisition Channel Performance (Executed in SQLite)</span>
+            <button class="copy-btn" data-target="sqlChannel">Copy SQL</button>
+          </div>
+          <pre id="sqlChannel" class="sql-code"></pre>
+        </div>
+      </section>
+
+      <!-- 5. CHECKOUT A/B TEST WITH TWO-PROPORTION Z-TEST -->
+      <section class="card" id="section-abtest">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2><span class="step-num">5</span> New Checkout Page A/B Test (Two-Proportion Z-Test)</h2>
+            <p>
+              User-level experiment comparing <strong>Control</strong> (Legacy 3-Step Checkout) vs. <strong>Treatment</strong> (New One-Tap Express Checkout) among users reaching <code>add_to_cart</code>.
+            </p>
+          </div>
+          <span class="sim-tag-mini">Simulated Data · SQLite Z-Test</span>
+        </div>
+        <div class="split-layout">
+          <div class="chart-box tall">
+            <canvas id="abChart"></canvas>
+          </div>
+          <div>
+            <div id="abVerdictBox" class="ab-verdict sig">Running SQLite two-proportion z-test…</div>
+            <div class="ab-grid" id="abStatsGrid"></div>
+          </div>
+        </div>
+        <div class="sql-panel">
+          <div class="sql-header">
+            <span>SQL QUERY · Checkout A/B Test &amp; Two-Proportion Z-Test (Executed in SQLite)</span>
+            <button class="copy-btn" data-target="sqlAbTest">Copy SQL</button>
+          </div>
+          <pre id="sqlAbTest" class="sql-code"></pre>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE SQLITE CONSOLE -->
+      <section class="card" id="section-explorer">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2>Interactive SQLite Sandbox</h2>
+            <p>Run any custom SQL query directly against the in-memory <code>users</code> and <code>events</code> tables.</p>
+          </div>
+          <span class="sim-tag-mini">Live sql.js Engine</span>
+        </div>
+        <div class="preset-row">
+          <button class="btn preset-sql-btn" type="button" data-preset="device_city">Checkout Lift by Device</button>
+          <button class="btn preset-sql-btn" type="button" data-preset="srm_check">A/B Sample Ratio &amp; Pre-Checkout Balance</button>
+          <button class="btn preset-sql-btn" type="button" data-preset="city_summary">City Performance Breakdown</button>
+          <button class="btn preset-sql-btn" type="button" data-preset="schema">Inspect Table Schema</button>
+        </div>
+        <textarea id="customSqlInput" class="sql-editor" spellcheck="false"></textarea>
+        <div style="margin-top: 10px; display: flex; gap: 12px; align-items: center;">
+          <button id="runCustomSqlBtn" class="btn btn-primary" type="button">Run SQL Query</button>
+          <span id="customSqlStatus" style="font-size: 0.82rem; color: var(--text-muted);"></span>
+        </div>
+        <div id="customSqlOutput" class="table-wrap" style="margin-top: 14px; max-height: 320px; overflow-y: auto;"></div>
+        <details style="margin-top: 14px;">
+          <summary style="cursor: pointer; font-size: 0.8rem; color: var(--text-muted);">View Exact SQLite Query Results Snapshot (JSON)</summary>
+          <pre id="rawResultsJson" class="sql-code" style="margin-top: 8px; max-height: 260px; overflow-y: auto;"></pre>
+        </details>
+      </section>
+    </main>
+
+    <footer>
+      <div><strong>Simulated Data Disclosure:</strong> All 5,000 users and event logs are deterministically synthesized (Seed = 42) for product analytics demonstration.</div>
+      <div>Stack: Vanilla HTML/CSS/JS + <code>sql.js 1.10.3</code> + <code>Chart.js 4.4.1</code> (cdnjs).</div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // =========================================================================
+      // 1. DETERMINISTIC PRNG (Fixed Seed = 42) & UTC DATE HELPERS
+      // =========================================================================
+      const FIXED_SEED = 42;
+      const TOTAL_USERS = 5000;
+      const START_UTC_MS = Date.UTC(2026, 0, 1); // 2026-01-01
+      const TOTAL_DAYS = 181;                    // 2026-01-01 through 2026-06-30 (Jan 31 + Feb 28 + Mar 31 + Apr 30 + May 31 + Jun 30)
+      const DAY_MS = 86400000;
+
+      function createMulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function pickWeighted(rng, items) {
+        const r = rng();
+        let acc = 0;
+        for (let i = 0; i < items.length; i++) {
+          acc += items[i].w;
+          if (r <= acc || i === items.length - 1) return items[i].v;
+        }
+        return items[items.length - 1].v;
+      }
+
+      function pad2(n) {
+        return n < 10 ? "0" + n : "" + n;
+      }
+
+      // Precompute UTC date metadata for all 181 days so timezone never alters output
+      const CALENDAR = [];
+      for (let d = 0; d < TOTAL_DAYS; d++) {
+        const dt = new Date(START_UTC_MS + d * DAY_MS);
+        const yyyy = dt.getUTCFullYear();
+        const mm = pad2(dt.getUTCMonth() + 1);
+        const dd = pad2(dt.getUTCDate());
+        const dateStr = yyyy + "-" + mm + "-" + dd;
+        const monthStr = yyyy + "-" + mm;
+        const dow = dt.getUTCDay(); // 0=Sun .. 6=Sat
+        const isWeekend = (dow === 0 || dow === 5 || dow === 6); // Fri/Sat/Sun delivery peak
+        CALENDAR.push({ dateStr, monthStr, dow, isWeekend });
+      }
+
+      function formatTimestamp(dateStr, totalSeconds) {
+        const clamped = Math.min(86399, Math.max(0, Math.floor(totalSeconds)));
+        const hh = pad2(Math.floor(clamped / 3600));
+        const mi = pad2(Math.floor((clamped % 3600) / 60));
+        const ss = pad2(clamped % 60);
+        return dateStr + " " + hh + ":" + mi + ":" + ss;
+      }
+
+      // =========================================================================
+      // 2. GENERATE SIMULATED FOOD DELIVERY DATA & LOAD INTO SQLITE
+      // =========================================================================
+      function generateAndPopulateDatabase(db) {
+        const rng = createMulberry32(FIXED_SEED);
+
+        db.run(`
+          CREATE TABLE users (
+            user_id INTEGER PRIMARY KEY,
+            signup_date TEXT NOT NULL,
+            cohort_month TEXT NOT NULL,
+            device TEXT NOT NULL,
+            city TEXT NOT NULL,
+            acquisition_channel TEXT NOT NULL,
+            ab_variant TEXT NOT NULL
+          );
+
+          CREATE TABLE events (
+            event_id INTEGER PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            session_id INTEGER NOT NULL,
+            event_date TEXT NOT NULL,
+            event_month TEXT NOT NULL,
+            event_ts TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            order_value REAL,
+            FOREIGN KEY (user_id) REFERENCES users(user_id)
+          );
+        `);
+
+        const CHANNELS = [
+          { v: "Organic Search", w: 0.28 },
+          { v: "Paid Social",    w: 0.27 },
+          { v: "App Store Ads",  w: 0.20 },
+          { v: "Referral",       w: 0.15 },
+          { v: "Influencer",     w: 0.10 }
+        ];
+
+        const DEVICES = [
+          { v: "iOS",     w: 0.46 },
+          { v: "Android", w: 0.40 },
+          { v: "Web",     w: 0.14 }
+        ];
+
+        const CITIES = [
+          { v: "New York", w: 0.28 },
+          { v: "Chicago",  w: 0.22 },
+          { v: "Austin",   w: 0.19 },
+          { v: "Seattle",  w: 0.17 },
+          { v: "Miami",    w: 0.14 }
+        ];
+
+        // Behavioral parameters by channel, device, and city
+        const CHANNEL_PROFILE = {
+          "Referral":       { retainProb: 0.65, dailyRate: 0.115, viewP: 0.85, cartP: 0.65, orderCtrlP: 0.61 },
+          "Organic Search": { retainProb: 0.54, dailyRate: 0.096, viewP: 0.81, cartP: 0.59, orderCtrlP: 0.56 },
+          "App Store Ads":  { retainProb: 0.49, dailyRate: 0.090, viewP: 0.78, cartP: 0.56, orderCtrlP: 0.54 },
+          "Paid Social":    { retainProb: 0.33, dailyRate: 0.072, viewP: 0.69, cartP: 0.46, orderCtrlP: 0.44 },
+          "Influencer":     { retainProb: 0.26, dailyRate: 0.064, viewP: 0.65, cartP: 0.42, orderCtrlP: 0.40 }
+        };
+
+        const DEVICE_MOD = {
+          "iOS":     { retainMul: 1.06, viewAdd:  0.02, cartAdd:  0.02, orderCtrlAdd:  0.03, treatBoost: 0.088, aovAdd:  2.40 },
+          "Android": { retainMul: 1.00, viewAdd:  0.01, cartAdd:  0.01, orderCtrlAdd:  0.01, treatBoost: 0.092, aovAdd:  0.80 },
+          "Web":     { retainMul: 0.78, viewAdd: -0.06, cartAdd: -0.05, orderCtrlAdd: -0.09, treatBoost: 0.135, aovAdd: -1.10 }
+        };
+
+        const CITY_BASE_AOV = {
+          "New York": 36.50,
+          "Seattle":  34.20,
+          "Miami":    33.10,
+          "Chicago":  31.80,
+          "Austin":   29.40
+        };
+
+        db.run("BEGIN TRANSACTION;");
+        const userStmt = db.prepare("INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?);");
+        const eventStmt = db.prepare("INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?);");
+
+        let eventId = 0;
+        let sessionId = 0;
+
+        function simulateSession(userId, dayObj, chProf, devMod, city, abVariant) {
+          sessionId++;
+          // Mealtime bimodal clock distribution (lunch ~12:30 or dinner ~19:15)
+          const isDinner = rng() < 0.62;
+          const baseHour = isDinner ? (17.5 + rng() * 4.2) : (11.0 + rng() * 3.2);
+          let sec = Math.floor(baseHour * 3600 + rng() * 600);
+
+          // Step 1: app_open
+          eventId++;
+          eventStmt.run([eventId, userId, sessionId, dayObj.dateStr, dayObj.monthStr, formatTimestamp(dayObj.dateStr, sec), "app_open", null]);
+
+          // Step 2: view_restaurant (pre-checkout: identical across A/B variants)
+          const pView = Math.min(0.95, Math.max(0.20, chProf.viewP + devMod.viewAdd));
+          if (rng() >= pView) return;
+          sec += 45 + Math.floor(rng() * 190);
+          eventId++;
+          eventStmt.run([eventId, userId, sessionId, dayObj.dateStr, dayObj.monthStr, formatTimestamp(dayObj.dateStr, sec), "view_restaurant", null]);
+
+          // Step 3: add_to_cart (pre-checkout: identical across A/B variants)
+          const pCart = Math.min(0.92, Math.max(0.15, chProf.cartP + devMod.cartAdd));
+          if (rng() >= pCart) return;
+          sec += 90 + Math.floor(rng() * 360);
+          eventId++;
+          eventStmt.run([eventId, userId, sessionId, dayObj.dateStr, dayObj.monthStr, formatTimestamp(dayObj.dateStr, sec), "add_to_cart", null]);
+
+          // Step 4: order_placed (Checkout page where A/B test applies!)
+          let pOrder = chProf.orderCtrlP + devMod.orderCtrlAdd;
+          if (abVariant === "treatment") {
+            pOrder += devMod.treatBoost;
+          }
+          pOrder = Math.min(0.94, Math.max(0.10, pOrder));
+          if (rng() >= pOrder) return;
+
+          sec += 50 + Math.floor(rng() * 180);
+          const rawVal = CITY_BASE_AOV[city] + devMod.aovAdd + (rng() + rng() - 1.0) * 14.5 + (rng() < 0.14 ? 15.0 * rng() : 0);
+          const orderVal = Math.round(Math.max(14.50, rawVal) * 100) / 100;
+          eventId++;
+          eventStmt.run([eventId, userId, sessionId, dayObj.dateStr, dayObj.monthStr, formatTimestamp(dayObj.dateStr, sec), "order_placed", orderVal]);
+        }
+
+        for (let uid = 1; uid <= TOTAL_USERS; uid++) {
+          // Slight organic acquisition growth from Jan to Jun
+          const signupDay = Math.min(TOTAL_DAYS - 1, Math.floor(Math.pow(rng(), 0.90) * TOTAL_DAYS));
+          const signupMeta = CALENDAR[signupDay];
+          const channel = pickWeighted(rng, CHANNELS);
+          const device = pickWeighted(rng, DEVICES);
+          const city = pickWeighted(rng, CITIES);
+          const abVariant = rng() < 0.50 ? "control" : "treatment";
+
+          userStmt.run([uid, signupMeta.dateStr, signupMeta.monthStr, device, city, channel, abVariant]);
+
+          const chProf = CHANNEL_PROFILE[channel];
+          const devMod = DEVICE_MOD[device];
+          const isHabitual = rng() < Math.min(0.88, chProf.retainProb * devMod.retainMul);
+          const userFreqFactor = 0.65 + rng() * 0.75;
+
+          // Onboarding session on signup date
+          simulateSession(uid, signupMeta, chProf, devMod, city, abVariant);
+
+          // Subsequent activity over the remaining days of the 6-month window
+          for (let d = signupDay + 1; d < TOTAL_DAYS; d++) {
+            const age = d - signupDay;
+            const dayObj = CALENDAR[d];
+            const weekendMul = dayObj.isWeekend ? 1.32 : 0.90;
+
+            let pActive;
+            if (isHabitual) {
+              pActive = chProf.dailyRate * userFreqFactor * weekendMul * (1.0 / (1.0 + age / 85.0));
+            } else {
+              pActive = 0.042 * weekendMul * Math.exp(-age / 16.0);
+            }
+
+            if (rng() < pActive) {
+              simulateSession(uid, dayObj, chProf, devMod, city, abVariant);
+              // Occasional 2nd session on the same day (e.g., lunch + dinner)
+              if (dayObj.isWeekend && rng() < 0.07) {
+                simulateSession(uid, dayObj, chProf, devMod, city, abVariant);
+              }
+            }
+          }
+        }
+
+        userStmt.free();
+        eventStmt.free();
+        db.run("COMMIT;");
+
+        // Indexes for sub-50ms analytical SQL queries
+        db.run(`
+          CREATE INDEX idx_users_cohort ON users(cohort_month);
+          CREATE INDEX idx_users_channel ON users(acquisition_channel);
+          CREATE INDEX idx_users_ab ON users(ab_variant);
+          CREATE INDEX idx_events_user_type ON events(user_id, event_type);
+          CREATE INDEX idx_events_date_user ON events(event_date, user_id);
+          CREATE INDEX idx_events_month_user ON events(event_month, user_id);
+        `);
+
+        return { totalUsers: TOTAL_USERS, totalEvents: eventId, totalSessions: sessionId };
+      }
+
+      // =========================================================================
+      // 3. SQL QUERY BUILDERS (100% OF ANALYSIS PERFORMED IN SQLITE)
+      // =========================================================================
+      function sqlQuote(val) {
+        return "'" + String(val).replace(/'/g, "''") + "'";
+      }
+
+      function buildUserWhereClause(filters, alias) {
+        const prefix = alias ? alias + "." : "";
+        const clauses = [];
+        if (filters.city !== "ALL") clauses.push(prefix + "city = " + sqlQuote(filters.city));
+        if (filters.device !== "ALL") clauses.push(prefix + "device = " + sqlQuote(filters.device));
+        if (filters.channel !== "ALL") clauses.push(prefix + "acquisition_channel = " + sqlQuote(filters.channel));
+        return clauses.length ? "WHERE " + clauses.join(" AND ") : "";
+      }
+
+      function getSqlQueries(filters) {
+        const whereU = buildUserWhereClause(filters, "u");
+
+        // KPI Summary SQL
+        const kpiSql = `WITH filtered_users AS (
+  SELECT u.user_id
+  FROM users u
+  ${whereU}
+),
+order_stats AS (
+  SELECT
+    COUNT(*) AS total_orders,
+    COUNT(DISTINCT e.user_id) AS ordering_users,
+    ROUND(COALESCE(SUM(e.order_value), 0), 2) AS total_gmv
+  FROM events e
+  JOIN filtered_users fu ON fu.user_id = e.user_id
+  WHERE e.event_type = 'order_placed'
+)
+SELECT
+  (SELECT COUNT(*) FROM filtered_users) AS total_users,
+  os.ordering_users,
+  ROUND(100.0 * os.ordering_users / NULLIF((SELECT COUNT(*) FROM filtered_users), 0), 2) AS buyer_conv_pct,
+  os.total_orders,
+  os.total_gmv
+FROM order_stats os;`;
+
+        // 1. Conversion Funnel SQL
+        const funnelSql = `WITH filtered_events AS (
+  SELECT e.user_id, e.event_type
+  FROM events e
+  JOIN users u ON u.user_id = e.user_id
+  ${whereU}
+),
+stage_counts AS (
+  SELECT 1 AS step_order, 'app_open' AS stage,
+         COUNT(DISTINCT user_id) AS unique_users, COUNT(*) AS total_events
+  FROM filtered_events WHERE event_type = 'app_open'
+  UNION ALL
+  SELECT 2, 'view_restaurant', COUNT(DISTINCT user_id), COUNT(*)
+  FROM filtered_events WHERE event_type = 'view_restaurant'
+  UNION ALL
+  SELECT 3, 'add_to_cart', COUNT(DISTINCT user_id), COUNT(*)
+  FROM filtered_events WHERE event_type = 'add_to_cart'
+  UNION ALL
+  SELECT 4, 'order_placed', COUNT(DISTINCT user_id), COUNT(*)
+  FROM filtered_events WHERE event_type = 'order_placed'
+),
+with_lags AS (
+  SELECT
+    step_order,
+    stage,
+    unique_users,
+    total_events,
+    FIRST_VALUE(unique_users) OVER (ORDER BY step_order) AS top_users,
+    LAG(unique_users) OVER (ORDER BY step_order) AS prev_users
+  FROM stage_counts
+)
+SELECT
+  step_order,
+  stage,
+  unique_users,
+  ROUND(100.0 * unique_users / NULLIF(top_users, 0), 2) AS pct_of_top,
+  ROUND(100.0 * unique_users / NULLIF(COALESCE(prev_users, unique_users), 0), 2) AS step_conv_pct,
+  ROUND(100.0 - (100.0 * unique_users / NULLIF(COALESCE(prev_users, unique_users), 0)), 2) AS step_dropoff_pct,
+  total_events
+FROM with_lags
+ORDER BY step_order;`;
+
+        // 2. Monthly Cohort Retention SQL
+        const retentionSql = `WITH filtered_users AS (
+  SELECT u.user_id, u.cohort_month
+  FROM users u
+  ${whereU}
+),
+cohort_sizes AS (
+  SELECT cohort_month, COUNT(*) AS cohort_users
+  FROM filtered_users
+  GROUP BY cohort_month
+),
+user_active_months AS (
+  SELECT DISTINCT
+    fu.user_id,
+    fu.cohort_month,
+    (CAST(SUBSTR(e.event_month, 1, 4) AS INTEGER) * 12 + CAST(SUBSTR(e.event_month, 6, 2) AS INTEGER))
+    - (CAST(SUBSTR(fu.cohort_month, 1, 4) AS INTEGER) * 12 + CAST(SUBSTR(fu.cohort_month, 6, 2) AS INTEGER)) AS month_offset
+  FROM filtered_users fu
+  JOIN events e ON e.user_id = fu.user_id
+)
+SELECT
+  cs.cohort_month,
+  cs.cohort_users,
+  uam.month_offset,
+  COUNT(DISTINCT uam.user_id) AS retained_users,
+  ROUND(100.0 * COUNT(DISTINCT uam.user_id) / NULLIF(cs.cohort_users, 0), 2) AS retention_pct
+FROM cohort_sizes cs
+JOIN user_active_months uam ON uam.cohort_month = cs.cohort_month
+WHERE uam.month_offset BETWEEN 0 AND 5
+GROUP BY cs.cohort_month, cs.cohort_users, uam.month_offset
+ORDER BY cs.cohort_month, uam.month_offset;`;
+
+        // 3. DAU / Rolling 30-Day MAU & Stickiness SQL
+        const dauMauSql = `WITH daily_user_activity AS (
+  SELECT DISTINCT e.event_date, e.event_month, e.user_id
+  FROM events e
+  JOIN users u ON u.user_id = e.user_id
+  ${whereU}
+),
+calendar_days AS (
+  SELECT DISTINCT
+    event_date,
+    event_month,
+    DATE(event_date, '-29 days') AS window_start
+  FROM events
+)
+SELECT
+  cd.event_date,
+  cd.event_month,
+  COUNT(DISTINCT CASE WHEN dua.event_date = cd.event_date THEN dua.user_id END) AS dau,
+  COUNT(DISTINCT dua.user_id) AS rolling_30d_mau,
+  ROUND(
+    100.0 * COUNT(DISTINCT CASE WHEN dua.event_date = cd.event_date THEN dua.user_id END)
+    / NULLIF(COUNT(DISTINCT dua.user_id), 0),
+    2
+  ) AS stickiness_pct
+FROM calendar_days cd
+LEFT JOIN daily_user_activity dua
+  ON dua.event_date BETWEEN cd.window_start AND cd.event_date
+GROUP BY cd.event_date, cd.event_month
+ORDER BY cd.event_date;`;
+
+        // Supporting Monthly DAU/MAU Summary SQL (single-pass aggregation in SQLite)
+        const monthlyDauMauSql = `WITH daily_user_activity AS (
+  SELECT DISTINCT e.event_date, e.event_month, e.user_id
+  FROM events e
+  JOIN users u ON u.user_id = e.user_id
+  ${whereU}
+),
+calendar_days AS (
+  SELECT DISTINCT
+    event_date,
+    event_month,
+    DATE(event_date, '-29 days') AS window_start
+  FROM events
+),
+daily_roll AS (
+  SELECT
+    cd.event_date,
+    cd.event_month,
+    COUNT(DISTINCT CASE WHEN dua.event_date = cd.event_date THEN dua.user_id END) AS dau,
+    100.0 * COUNT(DISTINCT CASE WHEN dua.event_date = cd.event_date THEN dua.user_id END)
+      / NULLIF(COUNT(DISTINCT dua.user_id), 0) AS stickiness_pct
+  FROM calendar_days cd
+  LEFT JOIN daily_user_activity dua
+    ON dua.event_date BETWEEN cd.window_start AND cd.event_date
+  GROUP BY cd.event_date, cd.event_month
+),
+monthly_mau AS (
+  SELECT event_month, COUNT(DISTINCT user_id) AS calendar_mau
+  FROM daily_user_activity
+  GROUP BY event_month
+),
+monthly_agg AS (
+  SELECT
+    dr.event_month,
+    ROUND(AVG(dr.dau), 1) AS avg_dau,
+    MAX(dr.dau) AS peak_dau,
+    COALESCE(mm.calendar_mau, 0) AS calendar_mau,
+    ROUND(100.0 * AVG(dr.dau) / NULLIF(mm.calendar_mau, 0), 2) AS calendar_dau_mau_pct,
+    ROUND(AVG(dr.stickiness_pct), 2) AS avg_rolling_stickiness_pct,
+    SUM(CASE WHEN dr.event_date >= '2026-01-30' THEN dr.stickiness_pct ELSE 0.0 END) AS steady_sum,
+    SUM(CASE WHEN dr.event_date >= '2026-01-30' THEN 1 ELSE 0 END) AS steady_days
+  FROM daily_roll dr
+  LEFT JOIN monthly_mau mm ON mm.event_month = dr.event_month
+  GROUP BY dr.event_month, mm.calendar_mau
+)
+SELECT
+  event_month,
+  avg_dau,
+  peak_dau,
+  calendar_mau,
+  calendar_dau_mau_pct,
+  avg_rolling_stickiness_pct,
+  ROUND(SUM(steady_sum) OVER () / NULLIF(SUM(steady_days) OVER (), 0), 2) AS steady_rolling_stickiness_pct,
+  ROUND(AVG(calendar_dau_mau_pct) OVER (), 2) AS overall_calendar_stickiness_pct
+FROM monthly_agg
+ORDER BY event_month;`;
+
+        // 4. Channel Comparison SQL
+        const channelSql = `WITH user_orders AS (
+  SELECT
+    u.user_id,
+    u.acquisition_channel,
+    COUNT(CASE WHEN e.event_type = 'add_to_cart' THEN 1 END) AS cart_events,
+    COUNT(CASE WHEN e.event_type = 'order_placed' THEN 1 END) AS order_count,
+    COALESCE(SUM(CASE WHEN e.event_type = 'order_placed' THEN e.order_value END), 0.0) AS total_spend
+  FROM users u
+  LEFT JOIN events e ON e.user_id = u.user_id
+  ${whereU}
+  GROUP BY u.user_id, u.acquisition_channel
+)
+SELECT
+  acquisition_channel AS channel,
+  COUNT(*) AS acquired_users,
+  SUM(CASE WHEN order_count >= 1 THEN 1 ELSE 0 END) AS buyers,
+  ROUND(100.0 * SUM(CASE WHEN order_count >= 1 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 2) AS buyer_conv_pct,
+  ROUND(
+    100.0 * SUM(CASE WHEN order_count >= 2 THEN 1 ELSE 0 END)
+    / NULLIF(SUM(CASE WHEN order_count >= 1 THEN 1 ELSE 0 END), 0),
+    2
+  ) AS repeat_buyer_pct,
+  SUM(order_count) AS total_orders,
+  ROUND(1.0 * SUM(order_count) / NULLIF(COUNT(*), 0), 2) AS orders_per_user,
+  ROUND(SUM(total_spend) / NULLIF(SUM(order_count), 0), 2) AS avg_order_value,
+  ROUND(SUM(total_spend) / NULLIF(COUNT(*), 0), 2) AS arpu
+FROM user_orders
+GROUP BY acquisition_channel
+ORDER BY buyer_conv_pct DESC;`;
+
+        // 5. Checkout A/B Test + Two-Proportion Z-Test in Pure SQL
+        // Uses SQRT() and EXP() with Abramowitz & Stegun 26.2.17 normal tail approximation inside SQLite
+        const abTestSql = `WITH user_funnel AS (
+  SELECT
+    u.user_id,
+    u.ab_variant,
+    MAX(CASE WHEN e.event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS reached_checkout,
+    MAX(CASE WHEN e.event_type = 'order_placed' THEN 1 ELSE 0 END) AS placed_order,
+    COUNT(CASE WHEN e.event_type = 'order_placed' THEN 1 END) AS orders_cnt,
+    SUM(CASE WHEN e.event_type = 'order_placed' THEN e.order_value ELSE 0 END) AS spend
+  FROM users u
+  LEFT JOIN events e ON e.user_id = u.user_id
+  ${whereU}
+  GROUP BY u.user_id, u.ab_variant
+),
+variant_agg AS (
+  SELECT
+    SUM(CASE WHEN ab_variant = 'control' THEN 1 ELSE 0 END) AS assigned_c,
+    SUM(CASE WHEN ab_variant = 'treatment' THEN 1 ELSE 0 END) AS assigned_t,
+    SUM(CASE WHEN ab_variant = 'control' AND reached_checkout = 1 THEN 1 ELSE 0 END) AS n_c,
+    SUM(CASE WHEN ab_variant = 'control' AND reached_checkout = 1 AND placed_order = 1 THEN 1 ELSE 0 END) AS x_c,
+    SUM(CASE WHEN ab_variant = 'treatment' AND reached_checkout = 1 THEN 1 ELSE 0 END) AS n_t,
+    SUM(CASE WHEN ab_variant = 'treatment' AND reached_checkout = 1 AND placed_order = 1 THEN 1 ELSE 0 END) AS x_t,
+    SUM(CASE WHEN ab_variant = 'control' THEN spend ELSE 0 END) / NULLIF(SUM(CASE WHEN ab_variant = 'control' THEN orders_cnt ELSE 0 END), 0) AS aov_c,
+    SUM(CASE WHEN ab_variant = 'treatment' THEN spend ELSE 0 END) / NULLIF(SUM(CASE WHEN ab_variant = 'treatment' THEN orders_cnt ELSE 0 END), 0) AS aov_t
+  FROM user_funnel
+),
+z_calc AS (
+  SELECT
+    assigned_c, assigned_t, n_c, x_c, n_t, x_t, aov_c, aov_t,
+    (1.0 * x_c / NULLIF(n_c, 0)) AS p_c,
+    (1.0 * x_t / NULLIF(n_t, 0)) AS p_t,
+    (1.0 * (x_c + x_t) / NULLIF(n_c + n_t, 0)) AS p_pool
+  FROM variant_agg
+),
+z_stats AS (
+  SELECT
+    *,
+    SQRT(p_pool * (1.0 - p_pool) * (1.0 / NULLIF(n_c, 0) + 1.0 / NULLIF(n_t, 0))) AS se_pool,
+    SQRT((p_c * (1.0 - p_c)) / NULLIF(n_c, 0) + (p_t * (1.0 - p_t)) / NULLIF(n_t, 0)) AS se_unpooled
+  FROM z_calc
+),
+z_final AS (
+  SELECT
+    *,
+    (p_t - p_c) / NULLIF(se_pool, 0) AS z_score,
+    ABS((p_t - p_c) / NULLIF(se_pool, 0)) AS abs_z,
+    1.0 / (1.0 + 0.2316419 * ABS((p_t - p_c) / NULLIF(se_pool, 0))) AS t_poly
+  FROM z_stats
+)
+SELECT
+  assigned_c,
+  assigned_t,
+  n_c,
+  x_c,
+  ROUND(100.0 * p_c, 2) AS conv_c_pct,
+  n_t,
+  x_t,
+  ROUND(100.0 * p_t, 2) AS conv_t_pct,
+  ROUND(100.0 * (p_t - p_c), 2) AS abs_lift_pp,
+  ROUND(100.0 * (p_t - p_c) / NULLIF(p_c, 0), 2) AS rel_lift_pct,
+  ROUND(100.0 * p_pool, 2) AS pooled_conv_pct,
+  ROUND(100.0 * se_pool, 4) AS se_pool_pct,
+  ROUND(z_score, 4) AS z_score,
+  ROUND(100.0 * ((p_t - p_c) - 1.959964 * se_unpooled), 2) AS ci95_low_pp,
+  ROUND(100.0 * ((p_t - p_c) + 1.959964 * se_unpooled), 2) AS ci95_high_pp,
+  ROUND(195.9964 * SQRT((p_c * (1.0 - p_c)) / NULLIF(n_c, 0)), 2) AS ci95_half_c_pp,
+  ROUND(195.9964 * SQRT((p_t * (1.0 - p_t)) / NULLIF(n_t, 0)), 2) AS ci95_half_t_pp,
+  MIN(1.0, MAX(0.0,
+    2.0 * 0.3989422804014327 * EXP(-0.5 * abs_z * abs_z) * t_poly *
+    (0.319381530 + t_poly * (-0.356563782 + t_poly * (1.781477937 + t_poly * (-1.821255978 + t_poly * 1.330274429))))
+  )) AS p_value,
+  ROUND(aov_c, 2) AS aov_control,
+  ROUND(aov_t, 2) AS aov_treatment
+FROM z_final;`;
+
+        return { kpiSql, funnelSql, retentionSql, dauMauSql, monthlyDauMauSql, channelSql, abTestSql };
+      }
+
+      // Helper to execute SQL and return array of objects
+      function queryObjects(db, sql) {
+        const res = db.exec(sql);
+        if (!res || res.length === 0) return [];
+        const cols = res[0].columns;
+        return res[0].values.map(function (row) {
+          const obj = {};
+          for (let i = 0; i < cols.length; i++) obj[cols[i]] = row[i];
+          return obj;
+        });
+      }
+
+      // =========================================================================
+      // 4. CHART.JS INSTANCES & RENDERERS
+      // =========================================================================
+      Chart.defaults.color = "#9aa7c7";
+      Chart.defaults.borderColor = "rgba(148, 163, 184, 0.13)";
+      Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+      const charts = {};
+
+      function destroyIfExists(key) {
+        if (charts[key]) {
+          charts[key].destroy();
+          charts[key] = null;
+        }
+      }
+
+      function fmtInt(n) {
+        return n == null ? "—" : Number(n).toLocaleString("en-US");
+      }
+
+      function fmtUsd(n) {
+        return n == null ? "—" : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function fmtPval(p) {
+        if (p == null || isNaN(p)) return "—";
+        if (p < 0.0001) return p.toExponential(2) + " (< 0.0001)";
+        return Number(p).toFixed(4);
+      }
+
+      function renderFunnel(rows, sql) {
+        document.getElementById("sqlFunnel").textContent = sql;
+        const stageLabels = {
+          "app_open": "1. App Open",
+          "view_restaurant": "2. View Restaurant",
+          "add_to_cart": "3. Add to Cart",
+          "order_placed": "4. Order Placed"
+        };
+
+        const tbody = document.querySelector("#funnelTable tbody");
+        tbody.innerHTML = rows.map(function (r, idx) {
+          return `<tr>
+            <td><strong>${stageLabels[r.stage] || r.stage}</strong></td>
+            <td>${fmtInt(r.unique_users)}</td>
+            <td>${r.pct_of_top != null ? r.pct_of_top.toFixed(1) + "%" : "—"}</td>
+            <td>${idx === 0 ? "—" : (r.step_conv_pct != null ? r.step_conv_pct.toFixed(1) + "%" : "—")}</td>
+            <td style="color:${idx === 0 ? "var(--text-muted)" : "#fda4af"};">${idx === 0 ? "—" : "-" + (r.step_dropoff_pct != null ? r.step_dropoff_pct.toFixed(1) : "0") + "%"}</td>
+            <td>${fmtInt(r.total_events)}</td>
+          </tr>`;
+        }).join("");
+
+        destroyIfExists("funnel");
+        const ctx = document.getElementById("funnelChart").getContext("2d");
+        charts.funnel = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels: rows.map(function (r) { return stageLabels[r.stage] || r.stage; }),
+            datasets: [{
+              label: "Unique Users",
+              data: rows.map(function (r) { return r.unique_users; }),
+              backgroundColor: [
+                "rgba(56, 189, 248, 0.82)",
+                "rgba(129, 140, 248, 0.82)",
+                "rgba(249, 115, 22, 0.84)",
+                "rgba(16, 185, 129, 0.86)"
+              ],
+              borderColor: ["#38bdf8", "#818cf8", "#f97316", "#10b981"],
+              borderWidth: 1.5,
+              borderRadius: 7
+            }]
+          },
+          options: {
+            indexAxis: "y",
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              title: {
+                display: true,
+                text: "Unique Users Reaching Each Funnel Step (Simulated Data)",
+                color: "#eef2ff",
+                font: { size: 13, weight: "600" }
+              },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) {
+                    const r = rows[ctx.dataIndex];
+                    return ` ${fmtInt(r.unique_users)} users (${r.pct_of_top}% of top · step conv: ${r.step_conv_pct}%)`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { beginAtZero: true, title: { display: true, text: "Unique Users" } }
+            }
+          }
+        });
+      }
+
+      function renderRetention(rows, sql) {
+        document.getElementById("sqlRetention").textContent = sql;
+
+        const cohortMap = {};
+        rows.forEach(function (r) {
+          if (!cohortMap[r.cohort_month]) {
+            cohortMap[r.cohort_month] = { cohort_month: r.cohort_month, cohort_users: r.cohort_users, offsets: {} };
+          }
+          cohortMap[r.cohort_month].offsets[r.month_offset] = {
+            pct: r.retention_pct,
+            users: r.retained_users
+          };
+        });
+        const cohorts = Object.keys(cohortMap).sort().map(function (k) { return cohortMap[k]; });
+
+        const tbody = document.querySelector("#retentionTable tbody");
+        tbody.innerHTML = cohorts.map(function (c) {
+          let cells = "";
+          for (let m = 0; m <= 5; m++) {
+            const entry = c.offsets[m];
+            if (!entry) {
+              cells += `<td style="text-align:center;color:var(--text-muted);">—</td>`;
+            } else {
+              const alpha = m === 0 ? 0.34 : Math.min(0.75, Math.max(0.10, entry.pct / 75));
+              const bg = m === 0
+                ? `rgba(56, 189, 248, ${alpha.toFixed(2)})`
+                : `rgba(16, 185, 129, ${alpha.toFixed(2)})`;
+              cells += `<td class="heat-cell" style="background:${bg};" title="${entry.users} / ${c.cohort_users} users">${entry.pct.toFixed(1)}%</td>`;
+            }
+          }
+          return `<tr>
+            <td><strong>${c.cohort_month}</strong></td>
+            <td>${fmtInt(c.cohort_users)}</td>
+            ${cells}
+          </tr>`;
+        }).join("");
+
+        const palette = ["#38bdf8", "#f97316", "#10b981", "#c084fc", "#facc15", "#fb7185"];
+        const datasets = cohorts.map(function (c, i) {
+          const data = [];
+          for (let m = 0; m <= 5; m++) {
+            data.push(c.offsets[m] ? c.offsets[m].pct : null);
+          }
+          return {
+            label: c.cohort_month + " (n=" + c.cohort_users + ")",
+            data: data,
+            borderColor: palette[i % palette.length],
+            backgroundColor: palette[i % palette.length],
+            borderWidth: 2.2,
+            pointRadius: 3.5,
+            tension: 0.22,
+            spanGaps: false
+          };
+        });
+
+        destroyIfExists("retention");
+        const ctx = document.getElementById("retentionChart").getContext("2d");
+        charts.retention = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: ["M0 (Signup)", "M+1", "M+2", "M+3", "M+4", "M+5"],
+            datasets: datasets
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              title: {
+                display: true,
+                text: "Cohort Retention Curves by Signup Month (Simulated Data)",
+                color: "#eef2ff",
+                font: { size: 13, weight: "600" }
+              },
+              legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 11 } } },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) {
+                    return ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}%`;
+                  }
+                }
+              }
+            },
+            scales: {
+              y: {
+                min: 0,
+                max: 105,
+                title: { display: true, text: "Retained Active Users (%)" },
+                ticks: { callback: function (v) { return v + "%"; } }
+              }
+            }
+          }
+        });
+      }
+
+      function renderDauMau(dailyRows, monthlyRows, sql) {
+        document.getElementById("sqlDauMau").textContent = sql;
+
+        const tbody = document.querySelector("#monthlyStickinessTable tbody");
+        tbody.innerHTML = monthlyRows.map(function (m) {
+          return `<tr>
+            <td><strong>${m.event_month}</strong></td>
+            <td>${m.avg_dau != null ? m.avg_dau.toFixed(1) : "—"}</td>
+            <td>${fmtInt(m.peak_dau)}</td>
+            <td>${fmtInt(m.calendar_mau)}</td>
+            <td><strong>${m.calendar_dau_mau_pct != null ? m.calendar_dau_mau_pct.toFixed(2) + "%" : "—"}</strong></td>
+            <td>${m.event_month === "2026-01"
+              ? (m.avg_rolling_stickiness_pct != null ? m.avg_rolling_stickiness_pct.toFixed(2) + "%*" : "—")
+              : (m.avg_rolling_stickiness_pct != null ? m.avg_rolling_stickiness_pct.toFixed(2) + "%" : "—")}</td>
+          </tr>`;
+        }).join("");
+
+        destroyIfExists("daumau");
+        const ctx = document.getElementById("dauMauChart").getContext("2d");
+        charts.daumau = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: dailyRows.map(function (r) { return r.event_date.slice(5); }),
+            datasets: [
+              {
+                label: "DAU (Daily Active Users)",
+                data: dailyRows.map(function (r) { return r.dau; }),
+                borderColor: "#38bdf8",
+                backgroundColor: "rgba(56, 189, 248, 0.14)",
+                fill: true,
+                borderWidth: 1.6,
+                pointRadius: 0,
+                yAxisID: "yUsers"
+              },
+              {
+                label: "Rolling 30d MAU",
+                data: dailyRows.map(function (r) { return r.rolling_30d_mau; }),
+                borderColor: "#818cf8",
+                borderDash: [5, 4],
+                borderWidth: 2,
+                pointRadius: 0,
+                yAxisID: "yUsers"
+              },
+              {
+                label: "Stickiness (DAU / Rolling 30d MAU %)",
+                data: dailyRows.map(function (r, idx) { return idx < 29 ? null : r.stickiness_pct; }),
+                borderColor: "#f97316",
+                backgroundColor: "#f97316",
+                borderWidth: 2,
+                pointRadius: 0,
+                yAxisID: "yPct"
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              title: {
+                display: true,
+                text: "Daily Active Users, Trailing 30d MAU & Stickiness % (Post 30d Burn-In Shown for Ratio)",
+                color: "#eef2ff",
+                font: { size: 12.5, weight: "600" }
+              },
+              legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } }
+            },
+            scales: {
+              x: { ticks: { maxTicksLimit: 12 } },
+              yUsers: {
+                type: "linear",
+                position: "left",
+                beginAtZero: true,
+                title: { display: true, text: "Active Users (DAU / MAU)" }
+              },
+              yPct: {
+                type: "linear",
+                position: "right",
+                min: 0,
+                max: 40,
+                grid: { drawOnChartArea: false },
+                title: { display: true, text: "DAU / MAU (%)" },
+                ticks: { callback: function (v) { return v + "%"; } }
+              }
+            }
+          }
+        });
+      }
+
+      function renderChannels(rows, sql) {
+        document.getElementById("sqlChannel").textContent = sql;
+
+        const tbody = document.querySelector("#channelTable tbody");
+        tbody.innerHTML = rows.map(function (r) {
+          return `<tr>
+            <td><strong>${r.channel}</strong></td>
+            <td>${fmtInt(r.acquired_users)}</td>
+            <td><strong>${r.buyer_conv_pct != null ? r.buyer_conv_pct.toFixed(2) + "%" : "—"}</strong></td>
+            <td>${r.repeat_buyer_pct != null ? r.repeat_buyer_pct.toFixed(2) + "%" : "—"}</td>
+            <td>${r.orders_per_user != null ? r.orders_per_user.toFixed(2) : "—"}</td>
+            <td>${fmtUsd(r.avg_order_value)}</td>
+            <td><strong>${fmtUsd(r.arpu)}</strong></td>
+          </tr>`;
+        }).join("");
+
+        destroyIfExists("channel");
+        const ctx = document.getElementById("channelChart").getContext("2d");
+        charts.channel = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels: rows.map(function (r) { return r.channel; }),
+            datasets: [
+              {
+                label: "Buyer Conversion Rate (%)",
+                data: rows.map(function (r) { return r.buyer_conv_pct; }),
+                backgroundColor: "rgba(56, 189, 248, 0.82)",
+                borderColor: "#38bdf8",
+                borderWidth: 1.4,
+                borderRadius: 6,
+                yAxisID: "yPct"
+              },
+              {
+                label: "Repeat Buyer Rate (%)",
+                data: rows.map(function (r) { return r.repeat_buyer_pct; }),
+                backgroundColor: "rgba(16, 185, 129, 0.82)",
+                borderColor: "#10b981",
+                borderWidth: 1.4,
+                borderRadius: 6,
+                yAxisID: "yPct"
+              },
+              {
+                type: "line",
+                label: "ARPU ($ Revenue / User)",
+                data: rows.map(function (r) { return r.arpu; }),
+                borderColor: "#f97316",
+                backgroundColor: "#f97316",
+                borderWidth: 2.5,
+                pointRadius: 4.5,
+                yAxisID: "yUsd"
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              title: {
+                display: true,
+                text: "Conversion, Repeat Rate & 6-Month ARPU by Acquisition Channel (Simulated Data)",
+                color: "#eef2ff",
+                font: { size: 12.5, weight: "600" }
+              },
+              legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } }
+            },
+            scales: {
+              yPct: {
+                type: "linear",
+                position: "left",
+                min: 0,
+                max: 100,
+                title: { display: true, text: "Rate (%)" },
+                ticks: { callback: function (v) { return v + "%"; } }
+              },
+              yUsd: {
+                type: "linear",
+                position: "right",
+                beginAtZero: true,
+                grid: { drawOnChartArea: false },
+                title: { display: true, text: "ARPU ($ USD)" },
+                ticks: { callback: function (v) { return "$" + v; } }
+              }
+            }
+          }
+        });
+      }
+
+      function renderAbTest(ab, sql) {
+        document.getElementById("sqlAbTest").textContent = sql;
+
+        const isSig = ab.p_value != null && ab.p_value < 0.05;
+        const verdictBox = document.getElementById("abVerdictBox");
+        verdictBox.className = "ab-verdict " + (isSig ? "sig" : "nosig");
+        verdictBox.innerHTML = isSig
+          ? `<span>STATISTICALLY SIGNIFICANT (&alpha; = 0.05) — Reject H<sub>0</sub>; Recommend Shipping New Checkout</span><span>z = ${ab.z_score.toFixed(2)} · p = ${fmtPval(ab.p_value)}</span>`
+          : `<span>NOT STATISTICALLY SIGNIFICANT AT &alpha; = 0.05 IN THIS SUB-SLICE</span><span>z = ${ab.z_score != null ? ab.z_score.toFixed(2) : "—"} · p = ${fmtPval(ab.p_value)}</span>`;
+
+        const sign = ab.abs_lift_pp >= 0 ? "+" : "";
+        document.getElementById("abStatsGrid").innerHTML = `
+          <div class="ab-stat">
+            <div class="label">Control (Legacy Checkout)</div>
+            <div class="val">${ab.conv_c_pct != null ? ab.conv_c_pct.toFixed(2) + "%" : "—"}</div>
+            <div class="kpi-sub">${fmtInt(ab.x_c)} orders / ${fmtInt(ab.n_c)} cart users (Assigned: ${fmtInt(ab.assigned_c)})</div>
+          </div>
+          <div class="ab-stat">
+            <div class="label">Treatment (New Express Checkout)</div>
+            <div class="val" style="color:#6ee7b7;">${ab.conv_t_pct != null ? ab.conv_t_pct.toFixed(2) + "%" : "—"}</div>
+            <div class="kpi-sub">${fmtInt(ab.x_t)} orders / ${fmtInt(ab.n_t)} cart users (Assigned: ${fmtInt(ab.assigned_t)})</div>
+          </div>
+          <div class="ab-stat">
+            <div class="label">Absolute &amp; Relative Lift</div>
+            <div class="val" style="color:#fb923c;">${sign}${ab.abs_lift_pp.toFixed(2)} pp (${sign}${ab.rel_lift_pct.toFixed(2)}%)</div>
+            <div class="kpi-sub">95% CI: [${ab.ci95_low_pp >= 0 ? "+" : ""}${ab.ci95_low_pp.toFixed(2)} pp, ${ab.ci95_high_pp >= 0 ? "+" : ""}${ab.ci95_high_pp.toFixed(2)} pp]</div>
+          </div>
+          <div class="ab-stat">
+            <div class="label">Two-Proportion Z-Test</div>
+            <div class="val">z = ${ab.z_score != null ? ab.z_score.toFixed(3) : "—"}</div>
+            <div class="kpi-sub">Two-tailed p = ${fmtPval(ab.p_value)}</div>
+          </div>
+          <div class="ab-stat">
+            <div class="label">Pooled Rate &amp; Pooled SE</div>
+            <div class="val">${ab.pooled_conv_pct != null ? ab.pooled_conv_pct.toFixed(2) + "%" : "—"}</div>
+            <div class="kpi-sub">SE<sub>pool</sub> = ${ab.se_pool_pct != null ? ab.se_pool_pct.toFixed(3) + " pp" : "—"}</div>
+          </div>
+          <div class="ab-stat">
+            <div class="label">Guardrail: Avg Order Value</div>
+            <div class="val">${fmtUsd(ab.aov_control)} vs ${fmtUsd(ab.aov_treatment)}</div>
+            <div class="kpi-sub">Control vs Treatment AOV (no basket erosion)</div>
+          </div>
+        `;
+
+        // 95% Wald CI half-widths computed directly in SQLite
+        const errorBars = [ab.ci95_half_c_pp || 0, ab.ci95_half_t_pp || 0];
+
+        const errorBarPlugin = {
+          id: "ciErrorBars",
+          afterDatasetsDraw: function (chart) {
+            const ctx2 = chart.ctx;
+            const meta = chart.getDatasetMeta(0);
+            const yScale = chart.scales.y;
+            ctx2.save();
+            ctx2.strokeStyle = "#eef2ff";
+            ctx2.lineWidth = 2;
+            meta.data.forEach(function (bar, i) {
+              const val = chart.data.datasets[0].data[i];
+              const err = errorBars[i] || 0;
+              const yTop = yScale.getPixelForValue(Math.min(100, val + err));
+              const yBot = yScale.getPixelForValue(Math.max(0, val - err));
+              ctx2.beginPath();
+              ctx2.moveTo(bar.x, yTop);
+              ctx2.lineTo(bar.x, yBot);
+              ctx2.moveTo(bar.x - 10, yTop);
+              ctx2.lineTo(bar.x + 10, yTop);
+              ctx2.moveTo(bar.x - 10, yBot);
+              ctx2.lineTo(bar.x + 10, yBot);
+              ctx2.stroke();
+            });
+            ctx2.restore();
+          }
+        };
+
+        destroyIfExists("ab");
+        const ctx = document.getElementById("abChart").getContext("2d");
+        charts.ab = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels: [
+              `Control: Legacy Checkout (n=${fmtInt(ab.n_c)})`,
+              `Treatment: Express Checkout (n=${fmtInt(ab.n_t)})`
+            ],
+            datasets: [{
+              label: "User Checkout Conversion Rate (%) ± 95% CI",
+              data: [ab.conv_c_pct, ab.conv_t_pct],
+              backgroundColor: ["rgba(129, 140, 248, 0.78)", "rgba(16, 185, 129, 0.84)"],
+              borderColor: ["#818cf8", "#10b981"],
+              borderWidth: 1.8,
+              borderRadius: 8,
+              barPercentage: 0.52
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              title: {
+                display: true,
+                text: "User-Level Cart-to-Order Checkout Conversion Rate (± 95% Confidence Intervals)",
+                color: "#eef2ff",
+                font: { size: 12.5, weight: "600" }
+              },
+              legend: { position: "bottom" },
+              tooltip: {
+                callbacks: {
+                  label: function (ctx) {
+                    const err = errorBars[ctx.dataIndex];
+                    return ` Conversion: ${ctx.parsed.y.toFixed(2)}% (±${err.toFixed(2)} pp 95% CI)`;
+                  }
+                }
+              }
+            },
+            scales: {
+              y: {
+                min: 0,
+                max: 100,
+                title: { display: true, text: "Checkout Conversion Rate (%)" },
+                ticks: { callback: function (v) { return v + "%"; } }
+              }
+            }
+          },
+          plugins: [errorBarPlugin]
+        });
+      }
+
+      // =========================================================================
+      // 5. DASHBOARD ORCHESTRATION & CUSTOM SQL CONSOLE
+      // =========================================================================
+      let globalDb = null;
+      let dbMeta = null;
+
+      function refreshDashboard() {
+        if (!globalDb) return;
+        const t0 = performance.now();
+
+        const filters = {
+          city: document.getElementById("filterCity").value,
+          device: document.getElementById("filterDevice").value,
+          channel: document.getElementById("filterChannel").value
+        };
+
+        const sqls = getSqlQueries(filters);
+        const kpi = queryObjects(globalDb, sqls.kpiSql)[0] || {};
+        const funnelRows = queryObjects(globalDb, sqls.funnelSql);
+        const retentionRows = queryObjects(globalDb, sqls.retentionSql);
+        const dauMauRows = queryObjects(globalDb, sqls.dauMauSql);
+        const monthlyStickinessRows = queryObjects(globalDb, sqls.monthlyDauMauSql);
+        const channelRows = queryObjects(globalDb, sqls.channelSql);
+        const abRow = queryObjects(globalDb, sqls.abTestSql)[0] || {};
+
+        const steadyStickiness = monthlyStickinessRows.length ? (monthlyStickinessRows[0].steady_rolling_stickiness_pct || 0) : 0;
+        const avgCalendarStickiness = monthlyStickinessRows.length ? (monthlyStickinessRows[0].overall_calendar_stickiness_pct || 0) : 0;
+
+        // Update KPI cards
+        document.getElementById("kpiUsers").textContent = fmtInt(kpi.total_users);
+        document.getElementById("kpiUsersSub").textContent = `${fmtInt(kpi.ordering_users)} ordering users · Jan–Jun 2026`;
+        document.getElementById("kpiBuyerConv").textContent = kpi.buyer_conv_pct != null ? kpi.buyer_conv_pct.toFixed(2) + "%" : "—";
+        document.getElementById("kpiBuyerConvSub").textContent = "Unique users app_open → order_placed";
+        document.getElementById("kpiOrders").textContent = fmtInt(kpi.total_orders);
+        document.getElementById("kpiOrdersSub").textContent = `Simulated GMV: ${fmtUsd(kpi.total_gmv)}`;
+        document.getElementById("kpiStickiness").textContent = steadyStickiness.toFixed(2) + "%";
+        document.getElementById("kpiStickinessSub").textContent = `Calendar DAU/MAU avg: ${avgCalendarStickiness.toFixed(2)}%`;
+
+        const liftSign = (abRow.abs_lift_pp || 0) >= 0 ? "+" : "";
+        document.getElementById("kpiAbLift").textContent = abRow.abs_lift_pp != null ? `${liftSign}${abRow.abs_lift_pp.toFixed(2)} pp` : "—";
+        document.getElementById("kpiAbLiftSub").textContent = abRow.z_score != null
+          ? `z = ${abRow.z_score.toFixed(2)} · p = ${abRow.p_value < 0.0001 ? "< 0.0001" : abRow.p_value.toFixed(4)}`
+          : "—";
+
+        renderFunnel(funnelRows, sqls.funnelSql);
+        renderRetention(retentionRows, sqls.retentionSql);
+        renderDauMau(dauMauRows, monthlyStickinessRows, sqls.dauMauSql);
+        renderChannels(channelRows, sqls.channelSql);
+        renderAbTest(abRow, sqls.abTestSql);
+
+        const elapsedMs = (performance.now() - t0).toFixed(1);
+        document.getElementById("queryTimingNote").textContent = `Executed 7 SQLite queries in ${elapsedMs} ms`;
+
+        // Expose exact SQL results for inspection & automated verification
+        window.__DASHBOARD_RESULTS__ = {
+          seed: FIXED_SEED,
+          dbMeta: dbMeta,
+          filters: filters,
+          kpi: kpi,
+          steadyRollingStickinessPct: Number(steadyStickiness.toFixed(2)),
+          avgCalendarStickinessPct: Number(avgCalendarStickiness.toFixed(2)),
+          funnel: funnelRows,
+          retention: retentionRows,
+          monthlyStickiness: monthlyStickinessRows,
+          channels: channelRows,
+          abTest: abRow
+        };
+        const rawJsonEl = document.getElementById("rawResultsJson");
+        if (rawJsonEl) {
+          rawJsonEl.textContent = JSON.stringify(window.__DASHBOARD_RESULTS__, null, 2);
+        }
+      }
+
+      const PRESET_QUERIES = {
+        device_city: `-- Checkout A/B Conversion Rate Breakdown by Device
+WITH user_checkout AS (
+  SELECT
+    u.user_id,
+    u.device,
+    u.ab_variant,
+    MAX(CASE WHEN e.event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS in_cart,
+    MAX(CASE WHEN e.event_type = 'order_placed' THEN 1 ELSE 0 END) AS ordered
+  FROM users u
+  LEFT JOIN events e ON e.user_id = u.user_id
+  GROUP BY u.user_id, u.device, u.ab_variant
+)
+SELECT
+  device,
+  SUM(CASE WHEN ab_variant = 'control' AND in_cart = 1 THEN 1 ELSE 0 END) AS ctrl_cart_users,
+  ROUND(100.0 * SUM(CASE WHEN ab_variant = 'control' AND in_cart = 1 AND ordered = 1 THEN 1 ELSE 0 END)
+    / NULLIF(SUM(CASE WHEN ab_variant = 'control' AND in_cart = 1 THEN 1 ELSE 0 END), 0), 2) AS ctrl_conv_pct,
+  SUM(CASE WHEN ab_variant = 'treatment' AND in_cart = 1 THEN 1 ELSE 0 END) AS treat_cart_users,
+  ROUND(100.0 * SUM(CASE WHEN ab_variant = 'treatment' AND in_cart = 1 AND ordered = 1 THEN 1 ELSE 0 END)
+    / NULLIF(SUM(CASE WHEN ab_variant = 'treatment' AND in_cart = 1 THEN 1 ELSE 0 END), 0), 2) AS treat_conv_pct,
+  ROUND(
+    100.0 * SUM(CASE WHEN ab_variant = 'treatment' AND in_cart = 1 AND ordered = 1 THEN 1 ELSE 0 END)
+      / NULLIF(SUM(CASE WHEN ab_variant = 'treatment' AND in_cart = 1 THEN 1 ELSE 0 END), 0)
+    - 100.0 * SUM(CASE WHEN ab_variant = 'control' AND in_cart = 1 AND ordered = 1 THEN 1 ELSE 0 END)
+      / NULLIF(SUM(CASE WHEN ab_variant = 'control' AND in_cart = 1 THEN 1 ELSE 0 END), 0),
+    2
+  ) AS lift_pp
+FROM user_checkout
+GROUP BY device
+ORDER BY lift_pp DESC;`,
+
+        srm_check: `-- Sample Ratio Mismatch (SRM) & Pre-Checkout Funnel Balance Check
+WITH uf AS (
+  SELECT
+    u.user_id,
+    u.ab_variant,
+    MAX(CASE WHEN e.event_type = 'app_open' THEN 1 ELSE 0 END) AS opened,
+    MAX(CASE WHEN e.event_type = 'view_restaurant' THEN 1 ELSE 0 END) AS viewed,
+    MAX(CASE WHEN e.event_type = 'add_to_cart' THEN 1 ELSE 0 END) AS carted
+  FROM users u
+  LEFT JOIN events e ON e.user_id = u.user_id
+  GROUP BY u.user_id, u.ab_variant
+)
+SELECT
+  ab_variant,
+  COUNT(*) AS assigned_users,
+  ROUND(100.0 * COUNT(*) / (SELECT COUNT(*) FROM users), 2) AS share_of_traffic_pct,
+  ROUND(100.0 * SUM(viewed) / COUNT(*), 2) AS view_restaurant_pct,
+  ROUND(100.0 * SUM(carted) / COUNT(*), 2) AS reach_checkout_pct
+FROM uf
+GROUP BY ab_variant;`,
+
+        city_summary: `-- City-Level Orders, Conversion, Average Order Value & GMV
+WITH uo AS (
+  SELECT
+    u.user_id,
+    u.city,
+    COUNT(CASE WHEN e.event_type = 'order_placed' THEN 1 END) AS orders,
+    COALESCE(SUM(CASE WHEN e.event_type = 'order_placed' THEN e.order_value END), 0) AS spend
+  FROM users u
+  LEFT JOIN events e ON e.user_id = u.user_id
+  GROUP BY u.user_id, u.city
+)
+SELECT
+  city,
+  COUNT(*) AS users,
+  SUM(CASE WHEN orders >= 1 THEN 1 ELSE 0 END) AS buyers,
+  ROUND(100.0 * SUM(CASE WHEN orders >= 1 THEN 1 ELSE 0 END) / COUNT(*), 2) AS buyer_conv_pct,
+  SUM(orders) AS total_orders,
+  ROUND(SUM(spend) / NULLIF(SUM(orders), 0), 2) AS avg_order_value,
+  ROUND(SUM(spend), 2) AS total_gmv
+FROM uo
+GROUP BY city
+ORDER BY total_gmv DESC;`,
+
+        schema: `SELECT type, name, sql FROM sqlite_master WHERE type IN ('table', 'index') ORDER BY type DESC, name;`
+      };
+
+      function runCustomSql() {
+        if (!globalDb) return;
+        const sql = document.getElementById("customSqlInput").value.trim();
+        const statusEl = document.getElementById("customSqlStatus");
+        const outEl = document.getElementById("customSqlOutput");
+        if (!sql) return;
+
+        try {
+          const t0 = performance.now();
+          const res = globalDb.exec(sql);
+          const ms = (performance.now() - t0).toFixed(1);
+          if (!res || res.length === 0) {
+            statusEl.textContent = `Executed in ${ms} ms (0 rows returned).`;
+            outEl.innerHTML = "";
+            return;
+          }
+          const cols = res[0].columns;
+          const vals = res[0].values;
+          statusEl.textContent = `Returned ${vals.length} row(s) in ${ms} ms.`;
+          const thead = "<thead><tr>" + cols.map(function (c) { return `<th>${c}</th>`; }).join("") + "</tr></thead>";
+          const tbody = "<tbody>" + vals.slice(0, 250).map(function (row) {
+            return "<tr>" + row.map(function (cell) {
+              return `<td>${cell == null ? "NULL" : String(cell)}</td>`;
+            }).join("") + "</tr>";
+          }).join("") + "</tbody>";
+          outEl.innerHTML = `<table>${thead}${tbody}</table>`;
+        } catch (err) {
+          statusEl.textContent = "SQL Error: " + err.message;
+          outEl.innerHTML = "";
+        }
+      }
+
+      async function boot() {
+        const statusDot = document.getElementById("statusDot");
+        const statusText = document.getElementById("statusText");
+        const errorBox = document.getElementById("errorBox");
+
+        try {
+          if (typeof initSqlJs !== "function" || typeof Chart !== "function") {
+            throw new Error("Required CDN libraries (sql.js / Chart.js) could not be loaded from cdnjs.cloudflare.com. Please ensure you have an active internet connection when opening index.html.");
+          }
+
+          const tBoot = performance.now();
+          const SQL = await initSqlJs({
+            locateFile: function (file) {
+              return "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/" + file;
+            }
+          });
+
+          const db = new SQL.Database();
+
+          // Ensure SQRT, EXP, and ABS scalar math functions exist in SQLite so the two-proportion z-test executes natively in SQL
+          try {
+            db.exec("SELECT SQRT(4.0), EXP(1.0);");
+          } catch (_) {
+            db.create_function("SQRT", function (x) { return x == null || x < 0 ? null : Math.sqrt(x); });
+            db.create_function("EXP", function (x) { return x == null ? null : Math.exp(x); });
+          }
+
+          dbMeta = generateAndPopulateDatabase(db);
+          globalDb = db;
+
+          const totalBootMs = (performance.now() - tBoot).toFixed(0);
+          statusDot.className = "dot ready";
+          statusText.textContent = "SQLite In-Memory DB Ready";
+          document.getElementById("dbStatsText").textContent =
+            `Seed ${FIXED_SEED} · ${fmtInt(dbMeta.totalUsers)} users · ${fmtInt(dbMeta.totalEvents)} events (${fmtInt(dbMeta.totalSessions)} sessions) loaded in ${totalBootMs} ms`;
+
+          refreshDashboard();
+
+          // Default preset in interactive SQL console
+          document.getElementById("customSqlInput").value = PRESET_QUERIES.device_city;
+          runCustomSql();
+        } catch (err) {
+          statusDot.className = "dot error";
+          statusText.textContent = "Initialization Error";
+          errorBox.style.display = "block";
+          errorBox.textContent = "Dashboard Error: " + err.message;
+          console.error(err);
+        }
+      }
+
+      // Wire UI Events
+      ["filterCity", "filterDevice", "filterChannel"].forEach(function (id) {
+        document.getElementById(id).addEventListener("change", refreshDashboard);
+      });
+
+      document.getElementById("resetFiltersBtn").addEventListener("click", function () {
+        document.getElementById("filterCity").value = "ALL";
+        document.getElementById("filterDevice").value = "ALL";
+        document.getElementById("filterChannel").value = "ALL";
+        refreshDashboard();
+      });
+
+      function copyTextSafe(text, onDone) {
+        function fallbackCopy() {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          try { document.execCommand("copy"); } catch (_) {}
+          document.body.removeChild(ta);
+          onDone();
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(onDone).catch(fallbackCopy);
+        } else {
+          fallbackCopy();
+        }
+      }
+
+      document.querySelectorAll(".copy-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const targetId = btn.getAttribute("data-target");
+          const text = document.getElementById(targetId).textContent;
+          copyTextSafe(text, function () {
+            const prev = btn.textContent;
+            btn.textContent = "Copied!";
+            setTimeout(function () { btn.textContent = prev; }, 1400);
+          });
+        });
+      });
+
+      document.querySelectorAll(".preset-sql-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const key = btn.getAttribute("data-preset");
+          document.getElementById("customSqlInput").value = PRESET_QUERIES[key] || "";
+          runCustomSql();
+        });
+      });
+
+      document.getElementById("runCustomSqlBtn").addEventListener("click", runCustomSql);
+
+      window.addEventListener("DOMContentLoaded", boot);
+    })();
+  </script>
+</body>
+</html>
